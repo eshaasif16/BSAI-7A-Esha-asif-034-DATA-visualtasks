@@ -1,0 +1,347 @@
+
+==============================================================================
+0. RAW FILES AS FILED
+==============================================================================
+district_transit.csv      25 rows x 13 columns
+routes.csv                36 rows x 12 columns
+ridership_daily.csv    2,159 rows x 7 columns
+fare_revenue.csv         288 rows x 5 columns
+regions.geojson           24 features
+
+==============================================================================
+1. district_transit.csv  (the register)
+==============================================================================
+dtypes: code=object, district=object, population=int64, households=int64, area_km2=float64, lon=float64, lat=float64, income_pc_usd=int64, stops=int64, road_km=float64, boardings_annual=int64, fare_concession_pct=float64, vehicles_registered=int64
+
+--- key uniqueness and the join to regions.geojson, as filed
+rows 25, distinct code 25, duplicated code 0
+codes that match a GeoJSON feature as filed: 22 of 24  ->  not matched: ['d13', 'D 20', 'D00']
+
+--- key repair: strip spaces, upper-case, then re-test the join
+rows whose key was changed: [['d13', 'D13'], ['D 20', 'D20']]
+matched after repair: 24 of 25 rows; GeoJSON features hit: 24 of 24
+
+--- a row that is not wrong but does not belong
+code                  district  population  households  boardings_annual
+ D00 Qilabad Capital Territory     2890000      412700          83387432
+D00's point sits inside the polygon of: ['D17']
+population across the 24 geographic districts: 57,857,000
+population if the extra row is kept:           60,747,000  <- not the federation's population
+
+--- the one-per-code check, after repair
+rows 24, distinct code 24, GeoJSON features hit 24 of 24
+population 57,857,000   households 8,908,512
+
+--- area_km2 against the geometry, and the point inside its own polygon
+largest gap between area_km2 and the polygon area: 0.0002%
+every (lon, lat) falls inside its own polygon: True
+
+--- boardings per resident (anything under 1 a year is not a boarding count)
+code district  population  boardings_annual    bpr
+ D05  Emnabad      712000             14551 0.0204
+ D15  Orakcha      783000             14668 0.0187
+ D23  Wanadar     1703000             20302 0.0119
+others range 4.7 to 30.7 boardings per resident per year
+after x1000 the 24 districts sum to 873,564,130 boardings
+
+--- fare_concession_pct (a percentage cannot be 0.33 when every other row is 20-40)
+code  fare_concession_pct
+ D02                0.327
+ D10                0.326
+ D18                0.361
+ D22                0.426
+after x100: range 20.9 to 42.6
+
+--- road_km: operator code -1.0
+code district  road_km
+ D06   Farwan     -1.0
+ D16 Panjgora     -1.0
+road_km usable: 22 of 24
+
+--- range of everything the register will be divided by
+population   min    468,000.0   max 10,966,000.0   zeros 0
+households   min     76,721.0   max  1,566,571.0   zeros 0
+area_km2     min     16,745.7   max     95,677.6   zeros 0
+boardings per 1,000 residents: 4,683 to 30,655, national pooled 15,099
+
+==============================================================================
+2. routes.csv  (the route table)
+==============================================================================
+dtypes: route_id=object, mode=object, corridor=object, length_km=float64, stops=int64, fleet=int64, districts_served=object, boardings_annual=int64, punctuality_pct=float64, crowding_index=float64, cost_recovery_pct=float64, subsidy_pkr_per_trip=float64
+
+--- key uniqueness
+rows 36, distinct route_id 36, fully duplicated rows 0
+
+--- value_counts() of mode, as filed
+mode
+Bus                  22
+Metro                 4
+Ferry                 4
+BRT                   3
+brt                   2
+Bus Rapid Transit     1
+distinct labels as filed: 6  ->  after repair: 4  (3 rows relabelled)
+mode
+Bus      22
+BRT       6
+Metro     4
+Ferry     4
+
+--- operator codes
+punctuality_pct == 999.0: 3 rows  ['R003', 'R025', 'R033']  (999 is not a percentage)
+   rest of the column: 62.9 to 98.8
+cost_recovery_pct == 0.0: 2 rows  ['R022', 'R033']  (exactly 0.0 would mean a route that carries 3-6 million people and collects no fares)
+   rest of the column: 8.4 to 66.3
+punctuality_pct usable: 33 of 36, range 62.9 to 98.8
+
+--- join misses: districts_served against the register
+route-district pairs 92, distinct districts named 20, not in the register: []
+districts that no route lists as served: ['D04', 'D06', 'D07', 'D16']  (4 of 24; the table names 20 districts)
+
+--- a list in a cell is not a category
+routes serving more than one district: 28 of 36; mean 2.56, max 4
+boardings summed over routes, each once:        873,564,820
+... attributed to every district a route serves: 2,704,739,571 = 3.096x the network
+
+--- range of anything divided by
+length_km 11.0 to 47.1   fleet 6 to 69   boardings_annual 3,191,272 to 138,148,022
+
+==============================================================================
+3. ridership_daily.csv  (daily control-room returns)
+==============================================================================
+dtypes as read (text on purpose): date=object, mode=object, trips_scheduled=object, trips_operated=object, trips_on_time=object, boardings=object, delay_minutes=object
+numeric columns parse cleanly: ['trips_scheduled', 'trips_operated', 'trips_on_time', 'boardings', 'delay_minutes']; nulls anywhere: 0
+mode labels: {'Bus': 559, 'BRT': 544, 'Metro': 530, 'Ferry': 526}
+
+--- dates: two formats in one column
+rows in the main format (YYYY-MM-DD): 1,774
+rows in some other format:            385   shapes: ['99/99/9999']
+a month-first parse FAILS on 230 of them (the 'month' is 13-31)
+a month-first parse ACCEPTS the other 155 without a murmur; 137 of those land on a different day, and 18 happen to read the same (day == month)
+parsed span: 2025-04-01 to 2026-09-30
+
+--- exact re-submissions
+rows identical to an earlier row in every column: 30
+  by mode:  {'Bus': 30}
+  by month: {'2026-05': 30}
+key repeated with DIFFERENT values: 0
+rows after de-duplication: 2,129; (date, mode) now unique: True
+the 135 ambiguous rows that survive de-duplication, read both ways:
+  day-first:   0 collisions with already-settled (date, mode) rows, 0 outside the span
+  month-first: 85 collisions, 37 outside the span
+
+--- rows that describe something that cannot happen
+trips_on_time > trips_operated:   7
+trips_operated > trips_scheduled: 0
+negative values / zero denominator / zero boardings: 0
+      date  mode  trips_scheduled  trips_operated  trips_on_time  boardings
+2026-04-21   BRT             2190            2106           2115     728457
+2026-09-20   BRT             1531            1503           1520     451173
+2026-05-16   BRT             1896            1843           1861     619776
+2025-06-14 Metro             1228            1214           1224     656225
+2026-04-12 Ferry              199             199            202      37319
+2025-08-26 Metro             1605            1566           1587     774290
+2026-01-23 Ferry              292             291            295      52245
+
+--- the calendar: which (date, mode) slots were never filed
+span 2025-04-01 to 2026-09-30 = 548 days x 4 modes = 2,192 slots
+filed 2,129   never filed 63  (unfiled is not zero service and not zero boardings)
+unfiled slots by mode: {'Ferry': 22, 'Bus': 19, 'Metro': 18, 'BRT': 4}
+  Metro  longest gap inside the span: 14 days (2026-02-09 to 2026-02-22)
+  BRT    longest gap inside the span:  1 days (2025-08-28 to 2025-08-28)
+  Bus    longest gap inside the span:  1 days (2025-09-23 to 2025-09-23);  then stopped filing for the last 9 days (2026-09-22 on)
+  Ferry  longest gap inside the span:  1 days (2025-05-23 to 2025-05-23);  then stopped filing for the last 9 days (2026-09-22 on)
+tslib.audit_index per mode (freq D):
+  Metro  dtype_ok=True monotonic=True duplicated=0 missing=18 tail=2026-09 (30 rows)
+  BRT    dtype_ok=True monotonic=True duplicated=0 missing=4 tail=2026-09 (30 rows)
+  Bus    dtype_ok=True monotonic=True duplicated=0 missing=10 tail=2026-09 (21 rows)
+  Ferry  dtype_ok=True monotonic=True duplicated=0 missing=13 tail=2026-09 (21 rows)
+
+--- the last period
+slots filed per mode from 2026-09-22 to 2026-09-30 (9 days each):
+{'BRT': 9, 'Bus': 0, 'Ferry': 0, 'Metro': 9} -> 18 of 36 slots
+last day filed per mode: {'BRT': '2026-09-30', 'Bus': '2026-09-21', 'Ferry': '2026-09-21', 'Metro': '2026-09-30'}
+September 2026: 102 of 120 slots filed (85.0%) vs 100.0% in August
+
+--- range of everything the daily file is divided by
+trips_scheduled  min    175 max  9,479  zeros 0
+trips_operated   min    170 max  9,428  zeros 0
+
+--- the year the register describes: 12 months to 2026-08-31
+boardings in the returns, 2025-09-01 to 2026-08-31: 845,531,940
+the same sum with the re-submitted rows left in:     864,127,819 (+2.20%)
+
+==============================================================================
+4. fare_revenue.csv  (the ministry's published table)
+==============================================================================
+dtypes: month=object, mode=object, ticket_type=object, trips=int64, revenue_pkr=int64
+rows 288, months 18 (2025-04 to 2026-09), modes ['BRT', 'Bus', 'Ferry', 'Metro']
+ticket_type: {'All tickets': 72, 'Daily': 72, 'Monthly': 72, 'Single': 72}
+key (month, mode, ticket_type) unique: True
+calendar gaps in months: []
+impossible values: 0
+
+--- is a total filed among the parts?
+trips        parts 216 rows + totals 72 rows; sum of EVERY row = 200.0% of the parts; parts reconcile with the published total: True (worst gap 0)
+revenue_pkr  parts 216 rows + totals 72 rows; sum of EVERY row = 200.0% of the parts; parts reconcile with the published total: True (worst gap 0)
+journeys over 18 months: 934,051,014   revenue: 36,669,953,119 PKR   mean fare 39.3 PKR/journey
+
+==============================================================================
+5. where the files disagree (a finding, not an error to smooth over)
+==============================================================================
+register total, 24 districts after repair:        873,564,130
+route table total, each route counted once:       873,564,820
+  difference: 690 boardings (0.00008%) - the two agree
+daily returns, 12 months to 2026-08-31:           845,531,940
+  coverage of the register total: 96.8%; the missing 3.2% = days nobody filed (38 unfiled slots in that year)
+boardings / journeys, whole file (daily returns / fare parts): 1.305
+  ... over the 17 complete months only:                          1.307
+  -> about 1,300 boardings for every 1,000 journeys, because people change vehicles.
+     Boardings and journeys are two units. They are never summed and never share an axis.
+
+==============================================================================
+6. writing clean/
+==============================================================================
+clean/district_transit_clean.csv        24 rows
+clean/fare_parts.csv                   216 rows
+clean/fare_published_totals.csv         72 rows
+clean/ridership_calendar.csv         2,192 rows
+clean/ridership_daily_clean.csv      2,129 rows
+clean/routes_clean.csv                  36 rows
+
+==============================================================================
+7. decisions table (also written to partA_decisions.md)
+==============================================================================
+ 1. [register] Key typed inconsistently: `d13` (lower case) and `D 20` (stray space)
+      detected: Join to regions.geojson hit only 22 of 24 features; the two misses printed
+      rule:     Repair: remove whitespace, upper-case. The true key is not in doubt, because the districts' names and coordinates are D13 and D20's
+      rows:     2
+ 2. [register] Row `D00 Qilabad Capital Territory`: accurate-looking, but it is not a 25th district. It sits inside D17 Qilabad
+      detected: Its code has no GeoJSON feature; its point falls inside D17's polygon; keeping it takes population to 60,747,000 (federation = 57,857,000)
+      rule:     Drop (not repair). It is a sub-area of D17, so keeping it counts people and boardings twice. Nothing is lost: the route table's total already excludes it (see section 5)
+      rows:     1
+ 3. [register] `boardings_annual` filed in thousands for D05, D15, D23 (14,551; 14,668; 20,302)
+      detected: Boardings per resident < 1 for exactly those 3 rows; every other district sits at 4.7 to 30.7 per resident
+      rule:     Repair x1000. I can state the true value because the repaired register total (873,564,130) lands within 700 boardings of the route table's total, an independent source
+      rows:     3
+ 4. [register] `fare_concession_pct` filed as a fraction (0.327 instead of 32.7) for D02, D10, D18, D22
+      detected: Four values below 1 where the other 20 run 20.9 to 38.5
+      rule:     Repair x100. A fraction and a percentage differ by a factor of exactly 100, and the repaired values fall inside the others' range
+      rows:     4
+ 5. [register] `road_km` = -1.0 for D06 and D16: an operator code, not a length
+      detected: Impossible value (a negative length)
+      rule:     Set to missing. I cannot state the true road length, so this is neither repaired nor zero; road_km is usable for 22 of 24
+      rows:     2
+ 6. [routes] Mode typed three ways for BRT: `BRT`, `brt`, `Bus Rapid Transit`
+      detected: value_counts() showed 6 labels for what is a 4-mode network
+      rule:     Repair: map `brt` and `Bus Rapid Transit` to `BRT`. Same vehicle type, so there is no judgement in it. Bus 22, BRT 6, Metro 4, Ferry 4
+      rows:     3
+ 7. [routes] `punctuality_pct` = 999.0 on R003, R025, R033
+      detected: Impossible value (a percentage above 100)
+      rule:     Set to missing; cannot state the true value. 33 of 36 usable
+      rows:     3
+ 8. [routes] `cost_recovery_pct` = 0.0 on R022 (a Bus) and R033 (a Ferry)
+      detected: A zero where zero is impossible: both routes carry millions of passengers a year. Every other route sits between 8.4 and 66.3
+      rule:     Treated as a code, not a measurement: set to missing, never averaged in as 0
+      rows:     2
+ 9. [routes] Four districts (D04, D06, D07, D16) appear in no route's `districts_served`, yet the register gives them stops and boardings
+      detected: Reverse join: register codes that no route names (the forward join, route -> register, had 0 misses)
+      rule:     Not repaired and not dropped: I cannot tell from these files whether the route table is incomplete or those districts are served by routes it omits. Reported, and never used as a claim that a district has no service
+      rows:     4
+10. [routes] `districts_served` is a list, not a category: a route is listed under every district it runs through
+      detected: dashlib.overlap_factor(): 28 of 36 routes serve more than one district (mean 2.56, max 4); attributed total is 3.096x the true total
+      rule:     No row changed. Rule: route boardings are summed once per route, never by district. Any by-district view built from this column is labelled as overlapping, and the district-level boardings come from the register
+      rows:     28
+11. [daily] `date` written two ways: ISO `2026-06-30` in most rows, `dd/mm/yyyy` in the other 385
+      detected: Shape test on the text. 230 of the 385 have a 'month' of 13-31 so cannot be month-first; the other 155 would be accepted by a month-first parse, 137 of them as a different day
+      rule:     Each format parsed with its own explicit format string, no guessing. Day-first is forced for the 230, and confirmed for the rest: read month-first, the ambiguous rows collide with other filings 85 times and 37 fall outside the reporting span; read day-first, 0 and 0
+      rows:     385
+12. [daily] 30 rows that are an exact re-submission (every column identical), all Bus, all May 2026
+      detected: DataFrame.duplicated() on every column, after the dates were parsed
+      rule:     Drop the later copy, keep one. Drop (not repair) because a repeated report adds no information and the first copy is already complete. Leaving them in inflates the year by 2.20% and Bus May by exactly 2.00x
+      rows:     30
+13. [daily] 7 rows where more departures were on time than were run (`trips_on_time` > `trips_operated`, by 1 to 5)
+      detected: Logical test across columns: on_time <= operated <= scheduled
+      rule:     Repair the one field I know is wrong, not the row: `trips_on_time` set to missing, boardings and the rest kept (they are fine, and the year's 845,531,940 includes them). Punctuality is computed only on rows with a valid on-time count, numerator and denominator together
+      rows:     7
+14. [daily] 63 of 2,192 (date, mode) slots were never filed, unevenly: Ferry 22, Bus 19, Metro 18, BRT 4. One run is 14 consecutive Metro days, 2026-02-09 to 2026-02-22
+      detected: Reindex to the full calendar (548 days x 4 modes) and count what is absent; run-length of the absences
+      rule:     Leave them as missing. Not zero (a day with no row is a day nobody filed, not a day with no service), not interpolated, not forward-filled. They are written to clean/ridership_calendar.csv with filed=False, and any chart breaks its line there
+      rows:     63
+15. [daily] September 2026 is a partial period: from 2026-09-22 only Metro and BRT filed (18 of 36 slots). Bus and Ferry stopped on 2026-09-21
+      detected: Per-mode last filing date and the slot count for the final nine days
+      rule:     Flag `partial_period` for every row from 2026-09-01. Excluded from every comparison, rate and trend; if drawn at all it is drawn hollow and labelled. Complete windows end on 2026-08-31 (months) and 2026 Q2 (quarters)
+      rows:     102
+16. [fare] 72 rows are `All tickets`, the ministry's own subtotal, filed in the same column as Single, Daily and Monthly: they are not parts
+      detected: Summing every row gives exactly 200.0% of the journeys and of the revenue; dashlib.drilldown_check() confirms the 216 parts match the 72 totals to the rupee, every month, every mode
+      rule:     Not wrong, but must not be in the sum. Split into clean/fare_parts.csv (216 rows) and clean/fare_published_totals.csv (72 rows, kept for reconciliation). Journeys are journeys, not boardings, and are never added to or drawn against them
+      rows:     72
+17. [fare] The last month in the file, 2026-09, cannot be shown to be a whole month
+      detected: The daily returns show the same month ending early (two modes stopped filing on 2026-09-21), and Week 4's rule is that a final period is checked, not assumed
+      rule:     Flag `partial_period`; every fare comparison uses the 17 complete months 2025-04 to 2026-08 (so +12.1% journeys, +26.9% revenue). I could not prove from the fare file alone that September is short, so I treat it as unverified and say so on the charts
+      rows:     16
+18. [cross-file] Register total (873,564,130) vs route-table total (873,564,820)
+      detected: Both are boardings for the same 12 months
+      rule:     Reported, not smoothed: they differ by 690 boardings, 0.00008%. That is how I know the register repairs are right
+      rows:     0
+19. [cross-file] Register total vs what the daily returns account for (845,531,940, 96.8%)
+      detected: Same 12 months, summed three ways
+      rule:     Reported, not forced to match. The missing 3.2% is the days nobody filed, so daily-return totals are labelled as 'filed boardings', never as the year's total
+      rows:     0
+20. [cross-file] Boardings (daily) and journeys (fare table) differ by a factor of 1.30
+      detected: Boardings / journeys over the file = 1.305 (1.307 on complete months)
+      rule:     Two units, kept apart: no chart puts them on one axis, no sentence adds them, and every figure says in words which one it counts
+      rows:     0
+
+==============================================================================
+8. self-checks (these are asserts: the script stops if one is wrong)
+==============================================================================
+  register rows out                              24   expected               24   ok
+  population                             57,857,000   expected       57,857,000   ok
+  households                              8,908,512   expected        8,908,512   ok
+  register boardings                    873,564,130   expected      873,564,130   ok
+  route table boardings                 873,564,820   expected      873,564,820   ok
+  routes per mode Bus                            22   expected               22   ok
+  daily rows after de-dup                     2,129   expected            2,129   ok
+  unfiled slots                                  63   expected               63   ok
+  returns boardings, 12 months          845,531,940   expected      845,531,940   ok
+  fare part rows                                216   expected              216   ok
+  journeys                              934,051,014   expected      934,051,014   ok
+  revenue PKR                        36,669,953,119   expected   36,669,953,119   ok
+
+==============================================================================
+9. TASK D: the channel plan and the palette (appended by partD_screen.py)
+==============================================================================
+dashlib.channel_conflicts() on the six panels of partD_screen.png
+  ok = True   conflicts = {}
+  redundant coding (deliberate, Week 2): {'mode': ['y', 'hue', 'shape']}
+  positional channels (reported, not flagged): {'x': ['quarter', 'share_of_departures', 'pct_change', 'pkr_per_journey'], 'y': ['on_time_pct', 'mode', 'measure']}
+  channels in use: x: ['quarter', 'share_of_departures', 'pct_change', 'pkr_per_journey']; y: ['on_time_pct', 'mode', 'measure']; hue: ['mode']; shape: ['mode']; lightness: ['boardings_per_1000_residents']
+  Not in the tool's vocabulary, so listed by hand: the network line is grey and dashed (an aggregate, never a mode);
+  the map's grey ramp is lightness, not hue, so the blue of Metro is never also the map's blue.
+
+vizlib.cvd_report() on the palette actually used (Metro, BRT, Bus, Ferry):
+deutan simulation
+  #0072B2  ->  #3B67B1
+  #D55E00  ->  #9E8C00
+  #009E73  ->  #8A8676
+  #CC79A7  ->  #9498A5
+protan simulation
+  #0072B2  ->  #5375B5
+  #D55E00  ->  #817100
+  #009E73  ->  #9A9271
+  #CC79A7  ->  #808BA9
+tritan simulation
+  #0072B2  ->  #008289
+  #D55E00  ->  #EB4050
+  #009E73  ->  #009E92
+  #CC79A7  ->  #D6788A
+
+worst pair over ALL pairs (every pair can sit side by side), OKLab dE x 100:
+  normal vision  BRT/Ferry  dE  16.4  clear
+  deutan         Bus/Ferry  dE   7.5  needs a second channel
+  protan         Metro/Ferry  dE   9.5  ok
+  tritan         Metro/Bus  dE   8.4  ok
+
+Reading: the three-colour core passes; the fourth colour (Ferry, pink) is the one that needs a second channel,
+and it has two: a marker shape (diamond) and a direct label on every panel that draws it.

@@ -1,0 +1,4 @@
+# versions this was run with (Python 3.12); plotly is NOT needed, Task C uses matplotlib + dashlib.LinkedBrush
+pandas==3.0.6
+numpy==2.5.4
+matplotlib==3.11.2
