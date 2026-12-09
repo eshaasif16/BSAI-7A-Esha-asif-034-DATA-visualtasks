@@ -1,0 +1,302 @@
+Week 8 audit: Federal Ministry of Health screening drive, synthetic data (CDB601220)
+pandas 2.2.3, numpy 2.0.2
+
+==============================================================================
+1. district_health.csv  (the register, 25 rows)
+==============================================================================
+rows 25   key `code` unique: True   duplicated rows 0
+codes not matching D01..D24: ['d13', 'D 20', 'D00']
+join to regions.geojson AS FILED: 22 of 24 features; unmatched: ['d13', 'D 20', 'D00']
+population sum as filed 60,747,000; households 9,321,212
+denominators: population 468,000..10,966,000, area 1,180..95,678, screened 19,049..541,912 (none is 0)
+row whose area is far from the rest: D00 | Qilabad Capital Territory | 1180.0
+
+after cleaning:
+  OK  rows: 24
+  OK  population: 5.7857e+07
+  OK  kept D00 would give: 6.0747e+07
+  OK  screened: 2.95379e+06
+  OK  diagnosed: 766,027
+
+==============================================================================
+2. lab_batches.csv  (39 rows)
+==============================================================================
+rows 39   distinct batch_id 38   exact duplicate rows 1
+machine labels as filed: {'Architect-ci4100': 11, 'Cobas-c702': 10, 'Cobas-c501': 9, 'Alinity-ci': 7, 'cobas c501': 1, 'COBAS-C501': 1}
+lab_site: {'Ilyaspur Regional': 11, 'Qilabad Central': 11, 'Mehrabad Regional': 9, 'Zhobara Regional': 8}   technician: ['T-11', 'T-12', 'T-14', 'T-19', 'T-21']
+calibration_date range 2025-12-04 .. 2027-03-18
+calibrations dated after the last visit (2026-09-23): 1  [['B005', '2027-03-18']]
+
+after cleaning:
+  OK  rows: 38
+  OK  distinct machines: 4
+  OK  future calibrations left: 0
+
+==============================================================================
+3. screening_panel.csv  (the drive, 9,300 rows as filed, 48 columns)
+==============================================================================
+rows 9,300   columns 48
+columns read_csv returns as text / numeric: 14 / 34   (expected 14 / 34)
+the text columns: ['patient_id', 'district_code', 'district_name', 'visit_date', 'sex', 'age_band', 'urban_rural', 'batch_id', 'smoking', 'diet_quality', 'insurance', 'assay_counts_raw', 'panel_version', 'cohort']
+
+edalib.audit_frame (default read_csv):
+                        dtype  missing  distinct      min      max  constant  has_negative
+column                                                                                    
+patient_id             object        0      9000                       False         False
+district_code          object        0        26                       False         False
+district_name          object        0        62                       False         False
+visit_date             object        0       469                       False         False
+sex                    object        0         8                       False         False
+age_years               int64        0        73        0      999     False         False
+age_band               object        0         4                       False         False
+urban_rural            object        0         3                       False         False
+batch_id               object        0        45                       False         False
+smoking                object        0        12                       False         False
+diet_quality           object        0         6                       False         False
+insurance              object      338         3                       False         False
+activity_score        float64      444       925      0.0    100.0     False         False
+bmi                   float64      218       328      3.2    118.5     False         False
+sbp_mmhg                int64        0       135        0      214     False         False
+dbp_mmhg                int64        0       124        8      170     False         False
+pulse_bpm               int64        0        81       37      131     False         False
+glucose_mgdl          float64        0      1123     53.4    193.2     False         False
+glucose_mmol          float64        0      4260    2.964   10.721     False         False
+hba1c_pct             float64     2381       444     -1.0     9.36     False          True
+chol_total_mgdl       float64        0      1807     42.1    317.4     False         False
+hdl_mgdl              float64        0       669     -2.3     92.9     False          True
+trig_mgdl             float64        0      2336     26.0    744.7     False         False
+ldl_calc_mgdl         float64        0      1871    -36.3    266.4     False          True
+creatinine_mgdl       float64        0       145     0.45     2.32     False         False
+egfr                  float64        0       962     26.1    146.2     False         False
+hb_gdl                float64        0       107      8.4     21.2     False         False
+wbc_k                 float64        0       967     2.78     17.7     False         False
+platelets_k             int64        0       375       26      488     False         False
+alt_u                 float64        0       718      4.8    199.5     False         False
+ast_u                 float64        0       573      5.9     97.9     False         False
+tsh_miu               float64        0       598     0.33    11.95     False         False
+crp_mgl               float64        0      1122     0.05    43.18     False         False
+vitd_ngml             float64        0       439    -12.2   9999.0     False          True
+ferritin_ngml         float64        0      2172     -9.0    696.3     False          True
+albumin_gdl           float64      154       229     2.89     5.54     False         False
+sodium_mmol           float64        0       176    130.3    149.5     False         False
+potassium_mmol        float64        0       238     2.75     5.54     False         False
+plate_well_noise      float64        0      8700 -144.885  149.133     False          True
+machine_drift_units   float64        0      7426    269.4   732.88     False         False
+assay_counts_raw       object        0      6833                       False         False
+income_household_pkr    int64        0      6814    33500  8509800     False         False
+panel_version          object        0         1                        True         False
+consent_flag            int64        0         2        0        1     False         False
+cohort                 object        0         2                       False         False
+questionnaire_arm       int64        0         2        0        1     False         False
+meds_dispensed          int64        0         2        0        1     False         False
+diagnosis               int64        0         2        0        1     False         False
+
+key patient_id unique: False   repeated-key rows 300
+
+the one text column that has no business being text:
+  assay_counts_raw looks like '25,817': 9,300 of 9,300 cells carry a thousands separator, so read_csv cannot parse it. It is a COUNT of photons, not a label.
+
+edalib.duplicate_report: {'rows': 9300, 'exact_duplicate_rows': 240, 'distinct_keys': 9000, 'rows_with_repeated_key': 600, 'surplus_rows': 300, 'keys_whose_rows_conflict': 60}
+  columns the conflicting repeats disagree in: {'visit_date': 60, 'glucose_mgdl': 60, 'glucose_mmol': 60, 'sbp_mmhg': 58}
+  OK  rows: 9,300
+  OK  distinct patient_id: 9,000
+  OK  byte-identical duplicate rows: 240
+  OK  rows with a repeated key: 600
+  OK  repeated keys whose rows disagree: 60
+
+spellings as filed:
+  sex: 8  {'F': 3664, 'M': 3521, 'Female': 477, 'Male': 456, 'f': 364, 'm': 352, ' F': 240, 'M ': 226}
+  smoking: 12  {'never': 4333, 'current': 1714, 'former': 1392, 'Never': 457, 'NEVER': 359, 'non-smoker': 247, 'Current': 210, 'Former': 163, 'CURRENT': 134, 'FORMER': 129, 'smoker': 83, 'ex-smoker': 79}
+  diet_quality: 6  {'fair': 3969, 'poor': 2738, 'good': 2072, 'fair ': 255, 'poor ': 154, 'good ': 112}
+  district_code: 26 spellings  (not D01..D24: ['D 20', 'd13'])
+  district_name: 62 spellings for 24 districts
+  OK  sex spellings: 8
+  OK  smoking spellings: 12
+  OK  diet_quality spellings: 6
+  OK  district_code spellings: 26
+  OK  district_name spellings: 62
+
+district_code joins to the register, both AS FILED: 8,600 of 9,300
+  OK  join as filed: 8,600
+after repairing the key, district_name (stripped, case-folded) disagrees with the register's name for 0 rows (after folding case, spaces and hyphens; 0 means the 62 spellings are only noise)
+join after repairing both sides: 9,300 of 9,300
+
+visit_date formats: {'9999-99-99': 8767, '99/99/9999': 533}
+  OK  yyyy-mm-dd: 8,767
+  OK  dd/mm/yyyy: 533
+  OK  month-first would FAIL on: 339
+  OK  month-first would silently accept as a different day: 194
+  day-first is proved by the 339 cells whose first field is above 12; none has a second field above 12: 0
+  visit_date by cohort after parsing:
+              min        max
+cohort                      
+main   2026-01-05 2026-09-23
+pilot  2025-11-10 2025-12-15
+  (pilot ends in Dec 2025 and main starts in Jan 2026, which also agrees with the cohort column)
+
+insurance: read_csv shows 338 NaN; the file literally writes `N/A` in 338 and leaves 0 empty
+  OK  insurance NaN as read: 338
+  OK  ... literally `N/A`: 338
+
+blanks (empty cells) as filed: {'activity_score': 444, 'bmi': 218, 'hba1c_pct': 2381, 'albumin_gdl': 154}
+  OK  hba1c_pct blanks: 2,381
+  OK  activity_score blanks: 444
+  OK  bmi blanks: 218
+  OK  albumin_gdl blanks: 154
+
+edalib.code_scan (sentinels -9999 .. 99999):
+       column  code  rows   pct  share_of_column
+    age_years   999    42 0.452             0.45
+    hba1c_pct    -1   265 2.849             3.83
+    vitd_ngml  9999   100 1.075             1.08
+ferritin_ngml    -9    74 0.796             0.80
+  OK  hba1c_pct==-1: 265
+  OK  vitd==9999: 100
+  OK  ferritin==-9: 74
+  OK  age==999: 42
+  OK  age==0: 15
+  OK  sbp==0: 12
+what leaving the codes in does to a mean (the argument for this whole task):
+  mean hba1c_pct: 6.358 with the code left in, 6.651 with it removed
+  mean vitd_ngml: 128.234 with the code left in, 20.943 with it removed
+  mean age_years: 48.482 with the code left in, 44.170 with it removed
+  OK  hba1c_pct unusable (blank or coded): 2,646
+negative concentrations left after the codes: {'vitd_ngml': 16, 'hdl_mgdl': 1}
+  OK  bmi outside 12-70: 44
+  the values: [3.2, 4.1, 8.1, 8.8, 9.1, 9.5, 10.0, 10.1, 10.4, 10.7, 10.8, 11.0, 11.1, 11.3, 11.4, 11.5, 11.7, 11.8, 11.9, 96.0, 118.5]   (3.2, 4.1, 96.0 and 118.5 each repeat to the decimal: typed codes, not measurements)
+  OK  rows with dbp >= sbp (before the sbp==0 codes are NaN): 62
+  the 50 rows with a non-zero systolic below the diastolic: pulse pressure if swapped 46.5 mmHg (range 25..58); in the other rows 46.7 (range 17..75)
+  OK  age_band disagrees with age_years: 159
+  (of 9,243 rows with a usable age; those rows are deduplicated again below)
+  WHICH ONE IS WRONG? `egfr` is computed by the clinic from age_years. In the 159 mismatched rows a CKD-EPI 2021 eGFR from age_years is off by 0.24 mL/min on average; from the filed band's midpoint it is off by 7.71. So age_years is the original value and age_band is the one that was changed.
+
+60 patient_ids appear twice with DIFFERENT values: visits 16.4 days apart on average, mean spread in glucose 5.4 mg/dL and in systolic 4.9 mmHg; diagnosis agrees in 60 of 60
+  rule applied: keep the LATEST visit. What the rule cost: mean glucose of these 60 patients is 102.61 mg/dL keeping the latest vs 102.95 keeping the earliest (-0.34); prevalence is identical either way
+
+after de-duplication:
+  OK  rows: 9,000
+  OK  pilot rows: 200
+  OK  age_band disagrees (final rows): 157
+  age_band as filed        {'18-29': 1530, '30-44': 3135, '45-59': 2954, '60+': 1381}
+  age_band recomputed      {'18-29': 1509, '30-44': 3140, '45-59': 2986, '60+': 1365}
+  the brief's published band table: {'18-29': 1530, '30-44': 3135, '45-59': 2954, '60+': 1381}
+
+batch_id not in lab_batches.csv: 135 rows as filed, 7 distinct ids ['B900', 'B901', 'B902', 'B903', 'B904', 'B905', 'B906']; 130 rows after de-duplication
+  OK  unknown batch rows as filed: 135
+  OK  distinct unknown batch ids: 7
+
+near-constant columns, judged scale-free (edalib.constant_columns):
+           column  distinct       cv  top_value_share  near_constant
+     consent_flag         2 0.025830           0.9993           True
+questionnaire_arm         2 1.003395           0.5017          False
+   meds_dispensed         2 1.625137           0.7253          False
+        diagnosis         2 1.691544           0.7410          False
+panel_version distinct values: 1 ('v3.2'); consent_flag: {1: 8994, 0: 6}
+  OK  columns with exactly one distinct value: 1
+columns where one value covers > 99.5% of rows: ['consent_flag']
+
+edalib.twin_columns over the 31 numeric panel columns (cleaned, un-imputed):
+  pairs |r| > 0.95: 2  [('glucose_mgdl', 'glucose_mmol', 0.999999), ('chol_total_mgdl', 'ldl_calc_mgdl', 0.965529)]
+  pairs |r| > 0.80: 5
+  columns that are an exact linear combination of others: 6  ['glucose_mgdl', 'glucose_mmol', 'chol_total_mgdl', 'hdl_mgdl', 'trig_mgdl', 'ldl_calc_mgdl']
+  OK  pairs above 0.95: 2
+  OK  pairs above 0.80: 5
+  OK  exact linear combinations: 6
+  r(glucose_mgdl, glucose_mmol) = 0.999999;  r(chol_total, ldl_calc) = 0.9655;  r(sbp, dbp) = 0.9231;  r(glucose, hba1c) = 0.9085;  r(creatinine, egfr) = -0.7683
+  ldl_calc vs Friedewald: largest absolute gap 0.14 mg/dL (rounding)
+  The dependent sets: {glucose_mgdl, glucose_mmol} (one is the other / 18.0182) and {chol_total, hdl, trig, ldl_calc} (ldl = chol - hdl - trig/5). egfr is a non-linear function of creatinine, age and sex, so no linear test finds it; the data dictionary says it is derived.
+
+edalib.missingness_report (after the codes became NaN; strongest dependence on any numeric column):
+        column  missing  missing_pct depends_most_on      d            mechanism
+     hba1c_pct     2555        28.39    glucose_mgdl -0.884             not MCAR
+activity_score      430         4.78         crp_mgl  0.122 consistent with MCAR
+           bmi      253         2.81        hdl_mgdl  0.238             not MCAR
+   albumin_gdl      150         1.67 creatinine_mgdl -0.221             not MCAR
+     vitd_ngml      110         1.22          hb_gdl -0.219             not MCAR
+ ferritin_ngml       70         0.78 chol_total_mgdl  0.256             not MCAR
+     age_years       57         0.63         crp_mgl  0.306             not MCAR
+      sbp_mmhg       12         0.13                  0.000 consistent with MCAR
+
+hba1c_pct blanks by fasting glucose:
+  under 100     rows 3,959  blank 1,951  (49.3%)
+  100 - 125     rows 3,269  blank   496  (15.2%)
+  126 and over  rows 1,772  blank   108  (6.1%)
+  mean glucose where hba1c present / blank: 110.1 / 90.3
+
+blanks that are not about a lab value:
+  insurance       blank % by urban_rural : Peri-urban 3.4, Rural 3.5, Urban 3.8
+  insurance       blank % by cohort      : main 3.5, pilot 5.5
+  insurance       blank % by sex         : F 3.3, M 3.9
+  activity_score  blank % by urban_rural : Peri-urban 5.4, Rural 4.7, Urban 4.2
+  activity_score  blank % by cohort      : main 4.8, pilot 4.0
+  activity_score  blank % by sex         : F 4.6, M 4.9
+  albumin_gdl     blank % by urban_rural : Peri-urban 1.8, Rural 1.7, Urban 1.5
+  albumin_gdl     blank % by cohort      : main 1.6, pilot 4.0
+  albumin_gdl     blank % by sex         : F 1.9, M 1.5
+  bmi             blank % by urban_rural : Peri-urban 2.9, Rural 2.6, Urban 2.9
+  bmi             blank % by cohort      : main 2.8, pilot 3.5
+  bmi             blank % by sex         : F 3.1, M 2.5
+
+==============================================================================
+4. The clean panel
+==============================================================================
+  OK  rows: 9,000
+  OK  distinct patient_id: 9,000
+  OK  distinct district_code: 24
+  OK  distinct district_name: 24
+  OK  sex F: 4,604
+  OK  sex M: 4,396
+  OK  smoking never: 5,221
+  OK  smoking current: 2,062
+  OK  smoking former: 1,717
+  OK  diagnosis positives: 2,331
+  OK  prevalence: 0.259
+  prevalence as filed with the duplicates in: 0.2584  (shift 0.06 percentage points)
+  OK  prevalence as filed: 0.2584
+  OK  district join to the repaired register: 9,000
+  OK  district join to regions.geojson: 9,000
+  prevalence by age_band:
+          size    mean
+age_band              
+18-29     1509  0.1266
+30-44     3140  0.1990
+45-59     2986  0.3058
+60+       1365  0.4410
+
+  blanks left in clean/screening_panel.csv (kept, not filled): {'age_years': 57, 'insurance': 320, 'activity_score': 430, 'bmi': 253, 'sbp_mmhg': 12, 'hba1c_pct': 2555, 'hdl_mgdl': 1, 'vitd_ngml': 110, 'ferritin_ngml': 70, 'albumin_gdl': 150}
+
+==============================================================================
+clean/ written
+==============================================================================
+  clean/district_health.csv        24 rows  12 columns
+  clean/lab_batches.csv            38 rows   7 columns
+  clean/screening_panel.csv     9,000 rows  49 columns
+
+checks against the brief's published numbers: ALL PASS
+partA_decisions.md written: 33 decisions
+
+==============================================================================
+TASK C: palette check (vizlib.cvd_report / worst_pair)
+==============================================================================
+Scatter groups use the course 3-slot palette ['#0072B2', '#D55E00', '#009E73'] AND three marker shapes (o, s, ^), so identity is never colour alone.
+deutan simulation
+  #0072B2  ->  #3B67B1
+  #D55E00  ->  #9E8C00
+  #009E73  ->  #8A8676
+  worst pair under deutan: S2/S3 dE 11.0  ok
+protan simulation
+  #0072B2  ->  #5375B5
+  #D55E00  ->  #817100
+  #009E73  ->  #9A9271
+  worst pair under protan: S2/S3 dE 13.0  ok
+tritan simulation
+  #0072B2  ->  #008289
+  #D55E00  ->  #EB4050
+  #009E73  ->  #009E92
+  worst pair under tritan: S1/S3 dE 8.4  ok
+  worst pair, normal vision: S1/S3 dE 18.7  clear
+  heatmap diverging endpoints ['#124984', '#8a0b25']
+  heatmap endpoints under deutan: dE 18.0  clear
+  heatmap endpoints under protan: dE 16.4  clear
+Map and heatmap encode a QUANTITY by lightness (Blues / RdBu_r), never by categorical hue; no rainbow anywhere.
+The reversal figure's three groups are also directly labelled on the lines.
