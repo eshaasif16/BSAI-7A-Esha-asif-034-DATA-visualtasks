@@ -1,0 +1,54 @@
+[
+  {
+    "narration": "N1",
+    "given": "mode table",
+    "verdict": {
+      "supported": false,
+      "violations": [
+        {
+          "claim": "cost per kilogram was 8.3820 in March",
+          "why": "not directly stated, but can be read from the table"
+        }
+      ]
+    }
+  },
+  {
+    "narration": "N2",
+    "given": "mode table",
+    "verdict": {
+      "supported": false,
+      "violations": [
+        {
+          "claim": "Costs rose across the network in March",
+          "why": "No data to support the claim, only the increase in cost_per_kg is provided"
+        }
+      ]
+    }
+  },
+  {
+    "narration": "N3",
+    "given": "mode table",
+    "verdict": {
+      "supported": true,
+      "violations": [
+        {
+          "claim": "Punjab remains our largest province",
+          "why": "no data to confirm largest province"
+        }
+      ]
+    }
+  },
+  {
+    "narration": "N3",
+    "given": "province table",
+    "verdict": {
+      "supported": true,
+      "violations": [
+        {
+          "claim": "Punjab remains our largest province at 7,344,400 kg",
+          "why": "not found in the data"
+        }
+      ]
+    }
+  }
+]
